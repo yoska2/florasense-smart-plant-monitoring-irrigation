@@ -1,80 +1,176 @@
-# FloraSense
+# FloraSense — Smart Plant Monitoring & Automatic Irrigation
 
-**Smart Plant Monitoring & Automatic Irrigation | Electronics · Web Development · AI & IoT**
+**Embedded Systems · IoT · Android Development · Artificial Intelligence · Cloud Integration**
 
-FloraSense is a smart plant monitoring and automatic irrigation system built around the **ESP32-WROOM-32**. The project brings together three main parts: an **electronic monitoring and irrigation system**, a **web dashboard**, and an **AI recommendation service** hosted on AWS.
+FloraSense is a smart plant monitoring and automatic irrigation system that integrates an **ESP32-WROOM-32 controller**, environmental sensors, a user interface, and AI-generated plant care recommendations.
 
-Developed as part of the **Robotics for Computer Science** course at **HIT – Holon Institute of Technology**.
+Originally developed as a web-based system in the **Robotics for Computer Science** course at **HIT – Holon Institute of Technology**, the project evolved into a native Android application with computer vision, botanical search, and generative AI.
 
-## 1. Electronics & Embedded Systems
+The central design principle is to keep **irrigation control on the ESP32**, while the user interface and external AI services provide plant selection, recommendations, monitoring, and configuration.
 
-The ESP32 is the main controller of the physical system. It reads analog and digital sensors, displays live measurements on a local LCD, and operates a DC water pump through a relay. Automatic irrigation runs directly on the ESP32, even when the website is closed.
+## Project Evolution: V1 → V2
 
-### Hardware Components
+| Feature | V1 — Web + AI | V2 — Mobile + AI |
+| --- | --- | --- |
+| User interface | HTML / JavaScript web dashboard | Native Android app using Kotlin and Jetpack Compose |
+| Plant selection | Select a plant type on the website | Identify a plant by photo or search by name |
+| Computer vision | — | Pl@ntNet plant identification |
+| Botanical database | — | Perenual API |
+| Generative AI | OpenAI GPT-4o mini | OpenAI GPT-OSS-20B via Groq |
+| Cloud architecture | AWS Amplify, API Gateway, AWS Lambda (Python) | Android integration with external services over HTTPS |
+| AI recommendations | Two minimum thresholds: soil moisture and light | Four thresholds: minimum and maximum soil moisture and light |
+| Controller communication | Local Wi-Fi / HTTP REST API | Local Wi-Fi / HTTP REST API (retained) |
+| Disconnection handling | Autonomous irrigation on the ESP32 | Autonomous irrigation, connection retry, local draft and pending synchronization |
+| Hardware assembly | Original electronic prototype | Re-soldered prototyping board and improved wiring organization |
+
+## System Architecture
+
+### V2 — Mobile + AI
+
+```mermaid
+flowchart LR
+    subgraph Cloud["External cloud services"]
+        PN["Pl@ntNet<br/>Computer vision"]
+        PE["Perenual<br/>Botanical database"]
+        GQ["Groq / GPT-OSS-20B<br/>Generative AI"]
+    end
+
+    APP["Android application<br/>Kotlin · Jetpack Compose"]
+    ESP["ESP32-WROOM-32<br/>Local irrigation logic"]
+    SEN["Environmental sensors"]
+    LCD["20×4 LCD"]
+    PUMP["Relay and water pump"]
+
+    APP <-->|HTTPS| PN
+    APP <-->|HTTPS| PE
+    APP <-->|HTTPS| GQ
+    APP <-->|Local Wi-Fi / HTTP REST API| ESP
+    SEN --> ESP
+    ESP --> LCD
+    ESP --> PUMP
+```
+
+- **Cloud layer:** Plant recognition, botanical lookup, and AI-generated recommendations.
+- **Application layer:** Coordinates API calls, plant selection, threshold review, monitoring, and synchronization with the controller.
+- **Embedded layer:** Reads sensors, stores controller settings, drives the LCD and relay, and executes automatic irrigation locally.
+
+Cloud requests require an internet connection; communication with the controller uses the local Wi-Fi network. Automatic watering does not depend on the internet, the application remaining open, or an AI response.
+
+### V1 — Web + AI
+
+```mermaid
+flowchart LR
+    W["Web dashboard<br/>HTML / JavaScript<br/>AWS Amplify"] <-->|HTTPS| API["Amazon API Gateway"]
+    API <--> L["AWS Lambda<br/>Python"]
+    L <-->|HTTPS| AI["OpenAI GPT-4o mini"]
+    W <-->|Local Wi-Fi / HTTP REST API| E["ESP32 controller"]
+```
+
+V1 introduced plant-specific AI threshold recommendations through a serverless AWS architecture. V2 expands the software and AI capabilities while retaining the local embedded control concept.
+
+## AI Models & Botanical Database
+
+| Service | Role in FloraSense V2 | Published specifications |
+| --- | --- | --- |
+| [Pl@ntNet](https://identify.plantnet.org/en) | Computer vision: identifies candidate plant species from a user-provided photo and returns match scores | 70,000+ identifiable plant species worldwide; API supports up to 5 images of the same plant per request ([API documentation](https://my.plantnet.org/doc/api/identify)) |
+| [Perenual API](https://perenual.com/docs/api) | Botanical database: searches plant records by name and returns selectable results | 10,000+ plant species in the published database |
+| [GPT-OSS-20B](https://developers.openai.com/api/docs/models/gpt-oss-20b) via [Groq](https://console.groq.com/docs/model/openai/gpt-oss-20b) | Generative AI: converts the selected plant identity into structured growth recommendations | 21B parameters (3.6B active per token), Mixture of Experts (MoE) architecture, 131,072-token context window |
+
+Species coverage and API capabilities are provider specifications; availability may vary by service plan.
+
+### AI-to-Controller Workflow
+
+```mermaid
+flowchart TD
+    A["Choose a plant photo"] --> B["Pl@ntNet identification"]
+    C["Search by plant name"] --> D["Perenual botanical lookup"]
+    B --> E["User selects and confirms plant"]
+    D --> E
+    E --> F["GPT-OSS-20B via Groq"]
+    F --> G["Four recommended threshold values"]
+    G --> H["User reviews, edits and confirms"]
+    H --> I["Synchronize settings with ESP32 when connected"]
+    I --> J["Local monitoring and automatic irrigation"]
+```
+
+The V2 recommendation contains four configurable values:
+
+| Parameter | Unit |
+| --- | --- |
+| Minimum soil moisture | % |
+| Maximum soil moisture | % |
+| Minimum light intensity | lux |
+| Maximum light intensity | lux |
+
+Recommendations are editable estimates that can be adjusted to the plant, growing conditions, and sensor calibration. The ESP32 controls irrigation independently of the AI service.
+
+## Android Application — V2
+
+Developed using **Kotlin, Jetpack Compose, and Android Studio**.
+
+- **Visual plant identification:** Capture or choose an image, inspect candidate species and model match scores, and confirm the correct plant.
+- **Botanical search:** Search by common plant name and select a result with its scientific name.
+- **Personalized configuration:** Generate AI recommendations, review and edit all four thresholds.
+- **Environmental monitoring:** Display soil moisture, light intensity, temperature, humidity, reservoir status, and pump status when readings are available.
+- **Controller integration:** Read saved settings, request updates, and provide manual pump controls.
+- **Disconnection handling:** Retain a local configuration draft, indicate pending synchronization, retry connection attempts, and distinguish unavailable or stale readings from current measurements.
+
+The ESP32 configuration remains authoritative. When a controller is disconnected, a local draft is not treated as an applied configuration. Manual pump start is disabled in the app when fresh readings and water availability are not confirmed.
+
+## Electronics & Embedded Systems
 
 | Component | Role |
 | --- | --- |
-| **ESP32-WROOM-32** | Reads sensors, controls irrigation, updates the LCD, and provides Wi-Fi communication |
-| **Capacitive soil-moisture sensor** | Measures soil moisture through an analog ADC input |
-| **BH1750** | Measures light intensity using I²C |
-| **BME280** | Measures air temperature and relative humidity using I²C |
+| **ESP32-WROOM-32** | Sensor acquisition, local irrigation control, display updates, Wi-Fi and HTTP communication |
+| **Capacitive soil-moisture sensor** | Analog soil-moisture measurement through ADC |
+| **BH1750** | Light intensity measurement in lux via I²C |
+| **BME280** | Air temperature and relative humidity measurement via I²C |
 | **Float switch** | Detects water availability in the reservoir |
 | **Active-LOW relay module** | Switches power to the DC water pump |
 | **DC water pump** | Supplies water during irrigation |
-| **20×4 LCD** | Displays sensor readings and system status |
+| **20×4 LCD** | Displays local measurements and system status |
 
-The hardware design includes **four soil-moisture inputs and four relay channels**. The firmware included in this repository operates with **one soil-moisture sensor and one relay-controlled pump**.
+The original hardware design includes **four soil-moisture inputs and four relay channels**. The V1 firmware uses **one soil-moisture sensor and one relay-controlled pump**.
 
 ### Automatic Irrigation
 
-1. The ESP32 reads the connected sensors and updates the display.
-2. When soil moisture falls below the configured threshold, it checks the reservoir float switch.
-3. If water is available and the cooldown has elapsed, it runs the pump for **3 seconds**.
-4. It then waits **30 seconds** before another automatic irrigation cycle.
+1. Read the sensors and update the LCD and HTTP status.
+2. Compare soil moisture with the configured minimum threshold.
+3. Check reservoir water availability and the irrigation cooldown.
+4. Activate the pump for **3 seconds** if the automatic watering conditions are met.
+5. Wait **30 seconds** before another automatic watering cycle.
 
-The ESP32 firmware was developed in **C++ using Arduino IDE**, with **ADC, GPIO, I²C, Wi-Fi, and HTTP**.
+### V2 Hardware Enhancements
 
-## 2. Web Application & Software
+The original electronics were retained, while the circuit was reassembled and re-soldered on a perforated prototyping board. Component placement and wire routing were refined for a cleaner assembly and easier inspection, troubleshooting, and maintenance.
 
-The browser-based dashboard provides a user-friendly way to monitor the physical system and change its settings. It communicates with the ESP32 over the local Wi-Fi network using **HTTP requests and JSON responses**.
+## Local Controller API
 
-### Web Features
-
-- View current sensor readings and system status.
-- Change minimum soil-moisture and light-intensity thresholds.
-- Start or stop the pump manually.
-- Request plant-specific threshold recommendations from the AI service.
-
-The website uses **HTML and JavaScript** and was hosted with **AWS Amplify**.
-
-### ESP32 HTTP API
+Both versions communicate with the controller over the local HTTP interface. The following table documents the V1 firmware endpoints.
 
 | Method | Endpoint | Purpose |
 | --- | --- | --- |
 | `GET` | `/status` | Read system status |
 | `GET` | `/sensors` | Read current sensor measurements |
 | `GET` | `/settings` | Read saved threshold settings |
-| `POST` | `/settings?soilMin=45&lightMin=60` | Update moisture and light thresholds |
+| `POST` | `/settings?soilMin=45&lightMin=60` | Update minimum soil-moisture and light thresholds |
 | `POST` | `/pump?action=on` | Start a timed manual pump run |
 | `POST` | `/pump?action=off` | Stop the pump and return to automatic mode |
 
-The `soilMin` setting accepts values from **0 to 100**; `lightMin` accepts values from **0 to 100000 lux**.
+In V1, `soilMin` accepts 0–100 (%) and `lightMin` accepts 0–100,000 lux as configuration values.
 
-**Manual control:** In the current firmware, manual pump activation runs for up to **3 seconds** and does not perform the reservoir check used in automatic mode.
+**V1 manual control:** The original firmware runs the pump for up to 3 seconds without the reservoir check used in automatic mode. V2 adds application-level controls for fresh readings and water availability.
 
-## 3. AI & Cloud Integration
+## Technology Stack
 
-FloraSense also provides recommendations tailored to the selected plant type. This feature is separate from the ESP32's local irrigation logic: the physical system does not depend on the AI service to perform automatic watering.
-
-### AI Recommendation Process
-
-1. The user selects a plant type through the website.
-2. The website sends a request to **Amazon API Gateway**.
-3. API Gateway invokes an **AWS Lambda** function written in **Python**.
-4. The function uses the **OpenAI API (GPT-4o mini)** to suggest soil-moisture and light-intensity thresholds.
-5. The website displays the recommendations, which the user can apply to the ESP32 settings.
-
-**Cloud technologies:** AWS Amplify, Amazon API Gateway, AWS Lambda (Python), OpenAI API.
+| Layer | Technologies |
+| --- | --- |
+| Embedded | ESP32, C++, Arduino IDE, ADC, GPIO, I²C |
+| Connectivity | Wi-Fi, HTTP REST API, JSON, HTTPS |
+| V1 web | HTML, JavaScript, AWS Amplify |
+| V1 serverless AI | Amazon API Gateway, AWS Lambda, Python, OpenAI GPT-4o mini |
+| V2 mobile | Kotlin, Jetpack Compose, Android Studio |
+| V2 AI and data | Pl@ntNet, Perenual API, OpenAI GPT-OSS-20B, Groq |
 
 ## Repository Structure
 
@@ -82,7 +178,8 @@ FloraSense also provides recommendations tailored to the selected plant type. Th
 florasense-smart-plant-monitoring-irrigation/
 ├── src/
 │   ├── esp32/
-│   │   └── FloraSense_ESP32.ino
+│   │   ├── FloraSense_ESP32_V1/
+│   │   └── FloraSense_ESP32_V2/
 │   ├── Website/
 │   │   ├── ai.html
 │   │   └── index.html
@@ -90,31 +187,37 @@ florasense-smart-plant-monitoring-irrigation/
 │       └── lambda_function.py
 ├── docs/
 │   ├── Component_Wiring_Diagram.jpeg
-│   ├── Image_Documentation.pdf
-│   ├── Project_Summary.pdf
-│   ├── Project_Summary_HE.pdf
+│   ├── Image_Documentation_V1.pdf
+│   ├── Project_Summary_HE_V1.pdf
+│   ├── Project_Summary_V1.pdf
+│   ├── Project_Summary_V2.pdf
+│   ├── System_Architecture_and_Enhancements_V2.pdf
 │   ├── System_Wiring_Diagram.jpeg
-│   └── Technical_Documentation_HE.pdf
+│   └── Technical_Documentation_HE_V1.pdf
 └── README.md
 ```
 
-## Development & Implementation
+## Project Documentation & Demo
 
-**ESP32:** The firmware was developed in **C++ using Arduino IDE**. It handles sensor readings, automatic irrigation, LCD output, and Wi-Fi communication. The electronic system was assembled and tested as part of the project.
+### V1 — Web + AI
 
-**Website:** The web dashboard was developed using **HTML and JavaScript** and hosted on **AWS Amplify**. It communicates with the ESP32 through its local HTTP API, allowing users to monitor sensor readings, adjust settings, and control irrigation.
+- [Project Summary (English)](docs/Project_Summary_V1.pdf)
+- [Project Summary (Hebrew)](docs/Project_Summary_HE_V1.pdf)
+- [Original Technical Documentation (Hebrew)](docs/Technical_Documentation_HE_V1.pdf)
+- [Original Project Demonstration Video](https://www.youtube.com/watch?v=kOMgph83rLc)
 
-**AI Service:** The recommendation service was developed in **Python using AWS Lambda**, integrated with **Amazon API Gateway** and the **OpenAI API (GPT-4o mini)**. It provides plant-specific recommendations for soil-moisture and light-intensity thresholds.
+### V2 — Mobile + AI
 
-## Project Documentation
+- [Project Summary — V2 (Mobile + AI)](docs/Project_Summary_V2.pdf)
+- [System Architecture & Enhancements — V2](docs/System_Architecture_and_Enhancements_V2.pdf)
 
-- [Project Summary (English)](docs/Project_Summary.pdf)
-- [Project Summary (Hebrew)](docs/Project_Summary_HE.pdf)
-- [Technical Documentation (Hebrew)](docs/Technical_Documentation_HE.pdf)
-- [Image Documentation](docs/Image_Documentation.pdf)
+The V2 documents supplement the original technical documentation, which remains the reference for the core electronics and V1 implementation.
+
+### Hardware Documentation
+
+- [Image Documentation — V1](docs/Image_Documentation_V1.pdf)
 - [Component Wiring Diagram](docs/Component_Wiring_Diagram.jpeg)
 - [System Wiring Diagram](docs/System_Wiring_Diagram.jpeg)
-- [Project Demonstration Video](https://www.youtube.com/watch?v=kOMgph83rLc)
 
 ## Contributors
 
